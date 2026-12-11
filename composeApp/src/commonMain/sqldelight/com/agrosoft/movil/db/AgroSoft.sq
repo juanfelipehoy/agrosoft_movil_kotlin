@@ -1,0 +1,219 @@
+CREATE TABLE cultivo (
+    client_uuid TEXT NOT NULL PRIMARY KEY,
+    server_id INTEGER,
+    nombre TEXT NOT NULL,
+    variedad TEXT,
+    area REAL NOT NULL DEFAULT 0,
+    unidad TEXT NOT NULL DEFAULT 'hectareas',
+    foto_url TEXT,
+    foto_local TEXT,
+    fecha_siembra TEXT,
+    estado TEXT NOT NULL DEFAULT 'creciendo',
+    notas TEXT,
+    total_actividades INTEGER NOT NULL DEFAULT 0,
+    creado_en TEXT,
+    sync_estado TEXT NOT NULL DEFAULT 'synced'
+);
+
+CREATE TABLE actividad (
+    client_uuid TEXT NOT NULL PRIMARY KEY,
+    server_id INTEGER,
+    cultivo_client_uuid TEXT,
+    cultivo_nombre TEXT,
+    titulo TEXT NOT NULL,
+    descripcion TEXT NOT NULL DEFAULT '',
+    tipo TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'realizada',
+    prioridad TEXT NOT NULL DEFAULT 'media',
+    fecha_programada TEXT,
+    fecha_creacion TEXT NOT NULL,
+    responsable TEXT NOT NULL DEFAULT '',
+    detalles_json TEXT NOT NULL DEFAULT '{}',
+    evidencias_json TEXT NOT NULL DEFAULT '[]',
+    sync_estado TEXT NOT NULL DEFAULT 'pendiente',
+    intentos INTEGER NOT NULL DEFAULT 0,
+    ultimo_error TEXT,
+    foto_local TEXT,
+    foto_descripcion TEXT,
+    foto_client_uuid TEXT,
+    foto_subida INTEGER NOT NULL DEFAULT 0
+);
+
+selectCultivos:
+SELECT * FROM cultivo
+WHERE estado <> 'cosechado' AND sync_estado <> 'eliminado'
+ORDER BY nombre COLLATE NOCASE ASC;
+
+selectCultivosTodos:
+SELECT * FROM cultivo WHERE sync_estado <> 'eliminado' ORDER BY creado_en DESC;
+
+selectCultivoPorUuid:
+SELECT * FROM cultivo WHERE client_uuid = :clientUuid;
+
+insertCultivo:
+INSERT OR REPLACE INTO cultivo(
+    client_uuid, server_id, nombre, variedad, area, unidad, foto_url, foto_local,
+    fecha_siembra, estado, notas, total_actividades, creado_en, sync_estado
+) VALUES (
+    :clientUuid, :serverId, :nombre, :variedad, :area, :unidad, :fotoUrl, :fotoLocal,
+    :fechaSiembra, :estado, :notas, :totalActividades, :creadoEn, :syncEstado
+);
+
+actualizarCultivoLocal:
+UPDATE cultivo
+   SET nombre = :nombre,
+       variedad = :variedad,
+       area = :area,
+       unidad = :unidad,
+       foto_local = :fotoLocal,
+       fecha_siembra = :fechaSiembra,
+       estado = :estado,
+       notas = :notas,
+       sync_estado = 'pendiente'
+ WHERE client_uuid = :clientUuid;
+
+insertarCultivoRemoto:
+INSERT OR IGNORE INTO cultivo(
+    client_uuid, server_id, nombre, variedad, area, unidad, foto_url, foto_local,
+    fecha_siembra, estado, notas, total_actividades, creado_en, sync_estado
+) VALUES (
+    :clientUuid, :serverId, :nombre, :variedad, :area, :unidad, :fotoUrl, NULL,
+    :fechaSiembra, :estado, :notas, :totalActividades, :creadoEn, 'synced'
+);
+
+actualizarCultivoRemoto:
+UPDATE cultivo
+   SET server_id = :serverId,
+       nombre = :nombre,
+       variedad = :variedad,
+       area = :area,
+       unidad = :unidad,
+       foto_url = :fotoUrl,
+       fecha_siembra = :fechaSiembra,
+       estado = :estado,
+       notas = :notas,
+       total_actividades = :totalActividades,
+       creado_en = :creadoEn,
+       sync_estado = 'synced'
+ WHERE client_uuid = :clientUuid
+   AND sync_estado = 'synced';
+
+marcarCultivoSincronizado:
+UPDATE cultivo SET server_id = :serverId, sync_estado = 'synced' WHERE client_uuid = :clientUuid;
+
+marcarCultivoError:
+UPDATE cultivo SET sync_estado = 'error' WHERE client_uuid = :clientUuid;
+
+actualizarFotoCultivo:
+UPDATE cultivo SET foto_url = :fotoUrl WHERE client_uuid = :clientUuid;
+
+eliminarCultivosSincronizados:
+DELETE FROM cultivo WHERE sync_estado = 'synced';
+
+marcarCultivoEliminado:
+UPDATE cultivo SET sync_estado = 'eliminado' WHERE client_uuid = :clientUuid;
+
+eliminarCultivoPorUuid:
+DELETE FROM cultivo WHERE client_uuid = :clientUuid;
+
+selectCultivosEliminados:
+SELECT * FROM cultivo WHERE sync_estado = 'eliminado' AND server_id IS NOT NULL;
+
+selectCultivosPendientes:
+SELECT * FROM cultivo WHERE sync_estado IN ('pendiente', 'error') ORDER BY creado_en ASC;
+
+selectActividades:
+SELECT * FROM actividad WHERE sync_estado <> 'eliminado' ORDER BY fecha_creacion DESC, rowid DESC;
+
+selectActividadesPorCultivo:
+SELECT * FROM actividad WHERE cultivo_client_uuid = :cultivoUuid AND sync_estado <> 'eliminado' ORDER BY fecha_creacion DESC;
+
+selectActividadesPendientes:
+SELECT * FROM actividad WHERE sync_estado IN ('pendiente', 'error') ORDER BY fecha_creacion ASC LIMIT :limite;
+
+selectActividadPorUuid:
+SELECT * FROM actividad WHERE client_uuid = :clientUuid;
+
+insertActividad:
+INSERT OR REPLACE INTO actividad(
+    client_uuid, server_id, cultivo_client_uuid, cultivo_nombre, titulo, descripcion,
+    tipo, estado, prioridad, fecha_programada, fecha_creacion, responsable,
+    detalles_json, evidencias_json, sync_estado, intentos, ultimo_error,
+    foto_local, foto_descripcion, foto_client_uuid, foto_subida
+) VALUES (
+    :clientUuid, :serverId, :cultivoClientUuid, :cultivoNombre, :titulo, :descripcion,
+    :tipo, :estado, :prioridad, :fechaProgramada, :fechaCreacion, :responsable,
+    :detallesJson, :evidenciasJson, :syncEstado, :intentos, :ultimoError,
+    :fotoLocal, :fotoDescripcion, :fotoClientUuid, :fotoSubida
+);
+
+insertarActividadRemota:
+INSERT OR IGNORE INTO actividad(
+    client_uuid, server_id, cultivo_client_uuid, cultivo_nombre, titulo, descripcion,
+    tipo, estado, prioridad, fecha_programada, fecha_creacion, responsable,
+    detalles_json, evidencias_json, sync_estado, intentos, ultimo_error,
+    foto_local, foto_descripcion, foto_client_uuid, foto_subida
+) VALUES (
+    :clientUuid, :serverId, :cultivoClientUuid, :cultivoNombre, :titulo, :descripcion,
+    :tipo, :estado, :prioridad, :fechaProgramada, :fechaCreacion, :responsable,
+    :detallesJson, :evidenciasJson, 'synced', 0, NULL, NULL, NULL, NULL, 1
+);
+
+actualizarActividadRemota:
+UPDATE actividad
+   SET server_id = :serverId,
+       cultivo_client_uuid = :cultivoClientUuid,
+       cultivo_nombre = :cultivoNombre,
+       titulo = :titulo,
+       descripcion = :descripcion,
+       tipo = :tipo,
+       estado = :estado,
+       prioridad = :prioridad,
+       fecha_programada = :fechaProgramada,
+       fecha_creacion = :fechaCreacion,
+       responsable = :responsable,
+       detalles_json = :detallesJson,
+       evidencias_json = :evidenciasJson,
+       sync_estado = 'synced',
+       ultimo_error = NULL
+ WHERE client_uuid = :clientUuid
+   AND sync_estado = 'synced';
+
+marcarActividadSincronizada:
+UPDATE actividad SET server_id = :serverId, cultivo_client_uuid = :cultivoUuid,
+    cultivo_nombre = :cultivoNombre, evidencias_json = :evidenciasJson,
+    foto_subida = :fotoSubida, sync_estado = 'synced', ultimo_error = NULL
+WHERE client_uuid = :clientUuid;
+
+marcarActividadError:
+UPDATE actividad SET sync_estado = 'error', intentos = intentos + 1,
+    ultimo_error = :error WHERE client_uuid = :clientUuid;
+
+actualizarEvidenciasActividad:
+UPDATE actividad SET evidencias_json = :evidenciasJson, foto_subida = 1
+WHERE client_uuid = :clientUuid;
+
+eliminarActividadesSincronizadas:
+DELETE FROM actividad WHERE sync_estado = 'synced';
+
+marcarActividadEliminada:
+UPDATE actividad SET sync_estado = 'eliminado' WHERE client_uuid = :clientUuid;
+
+eliminarActividadPorUuid:
+DELETE FROM actividad WHERE client_uuid = :clientUuid;
+
+selectActividadesEliminadas:
+SELECT * FROM actividad WHERE sync_estado = 'eliminado' AND server_id IS NOT NULL;
+
+selectResumen:
+SELECT
+    (SELECT count(*) FROM cultivo WHERE estado <> 'cosechado' AND sync_estado <> 'eliminado') AS cultivosActivos,
+    (SELECT count(*) FROM actividad WHERE sync_estado <> 'eliminado') AS actividadesTotales,
+    (SELECT count(*) FROM actividad WHERE estado = 'pendiente' AND sync_estado <> 'eliminado') AS pendientes,
+    (SELECT count(*) FROM actividad WHERE sync_estado NOT IN ('synced', 'eliminado')) AS pendientesSync;
+
+selectConteoPorTipo:
+SELECT tipo, count(*) AS total FROM actividad WHERE sync_estado <> 'eliminado' GROUP BY tipo ORDER BY total DESC;
+
+selectActividadesRecientes:
+SELECT * FROM actividad WHERE sync_estado <> 'eliminado' ORDER BY fecha_creacion DESC, rowid DESC LIMIT 4;

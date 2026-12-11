@@ -1,0 +1,28 @@
+# Secretos / entorno
+servidor-api/.env
+*.env
+!.env.example
+conexion api/env
+conexion api/.env
+
+# Builds
+build/
+.gradle/
+.kotlin/
+composeApp/build/
+iosApp/.build/
+iosApp/DerivedData/
+
+# Node
+node_modules/
+
+# Uploads / archivos generados en servidor
+servidor-api/uploads/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+local.properties
